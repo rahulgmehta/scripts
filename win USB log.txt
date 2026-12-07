@@ -1,0 +1,13 @@
+# 1. Retrieve historical USB Storage device connections from the Registry
+Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Enum\USBSTOR\*\*' | 
+Select-Object @{Name="DeviceName";Expression={$_.FriendlyName}}, 
+              @{Name="SerialNumber";Expression={$_.PSChildName}}, 
+              @{Name="HardwareID";Expression={$_.HardwareID[0]}},
+              @{Name="Class";Expression={$_.Class}} | 
+Format-Table -AutoSize
+
+# 2. Retrieve recent connection/disconnection timestamps from Event Viewer
+Get-WinEvent -LogName "Microsoft-Windows-DriverFrameworks-UserMode/Operational" -MaxEvents 50 -ErrorAction SilentlyContinue | 
+Where-Object {$_.Id -eq 2003 -or $_.Id -eq 2100} | 
+Select-Object TimeCreated, Id, Message |
+Format-Table -Wrap

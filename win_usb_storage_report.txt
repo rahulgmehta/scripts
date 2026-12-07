@@ -1,0 +1,30 @@
+# Extract Vendor, Product, Clean Serial Number, and Timestamps strictly for USB Mass Storage devices
+$usbStorage = Get-ChildItem -Path 'HKLM:\SYSTEM\CurrentControlSet\Enum\USBSTOR\*\*'
+
+$report = foreach ($device in $usbStorage) {
+    $props = Get-ItemProperty -Path $device.PSPath
+    
+    # Parent key format: Disk&Ven_<Vendor>&Prod_<Product>&Rev_<Rev>
+    $parentKey = $device.PSParentPath | Split-Path -Leaf
+    
+    $vendor  = if ($parentKey -match 'Ven_([^&]+)')  { $matches[1] -replace '_', ' ' } else { "N/A" }
+    $product = if ($parentKey -match 'Prod_([^&]+)') { $matches[1] -replace '_', ' ' } else { $props.FriendlyName }
+    
+    # Strip trailing '&0' / '&1' instance suffix to isolate the exact hardware serial number
+    $cleanSerial = ($device.PSChildName -split '&')[0]
+
+    # Extract First Install (0064) and Last Arrival (0066) timestamps from PnP properties
+    $propBase  = "$($device.PSPath)\Properties\{83da6326-97a6-4088-9453-a1923f573b29}"
+    $firstConn = (Get-ItemProperty -Path "$propBase\0064" -Name "(default)" -ErrorAction SilentlyContinue).'(default)'
+    $lastConn  = (Get-ItemProperty -Path "$propBase\0066" -Name "(default)" -ErrorAction SilentlyContinue).'(default)'
+
+    [PSCustomObject]@{
+        Vendor         = $vendor.Trim()
+        Product        = $product.Trim()
+        SerialNumber   = $cleanSerial
+        FirstConnected = if ($firstConn) { [DateTime]::FromFileTime([BitConverter]::ToInt64($firstConn, 0)) } else { "N/A" }
+        LastConnected  = if ($lastConn)  { [DateTime]::FromFileTime([BitConverter]::ToInt64($lastConn, 0)) }  else { "N/A" }
+    }
+}
+
+$report | Sort-Object LastConnected -Descending | Format-Table -AutoSize
